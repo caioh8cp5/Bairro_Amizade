@@ -14,7 +14,7 @@ Material para preencher o Play Console. As imagens estão nesta pasta.
 
 | Campo | Valor |
 |---|---|
-| Nome do app | `Champs Élysées Moradores` |
+| Nome do app | `Champs Élysées Conecta` |
 | Idioma padrão | Português (Brasil) – pt-BR |
 | App ou jogo | App |
 | Gratuito ou pago | Gratuito |
@@ -27,7 +27,7 @@ Material para preencher o Play Console. As imagens estão nesta pasta.
 **Nome do app** (até 30 caracteres):
 
 ```
-Champs Élysées Moradores
+Champs Élysées Conecta
 ```
 
 **Descrição breve** (até 80 caracteres):
@@ -39,7 +39,7 @@ App privado da Associação de Moradores do Champs Élysées, no Bairro Amizade.
 **Descrição completa** (até 4000 caracteres):
 
 ```
-O app oficial da Associação de Moradores do Champs Élysées (Bairro Amizade, Jaraguá do Sul/SC) reúne em um só lugar a comunicação entre a diretoria e os moradores, sem depender de grupos de mensagens onde os avisos importantes se perdem.
+O Champs Élysées Conecta é o app oficial da Associação de Moradores do Champs Élysées (Bairro Amizade, Jaraguá do Sul/SC) reúne em um só lugar a comunicação entre a diretoria e os moradores, sem depender de grupos de mensagens onde os avisos importantes se perdem.
 
 O acesso é exclusivo para moradores: só entra quem recebe um código de convite da diretoria da associação.
 

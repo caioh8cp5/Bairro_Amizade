@@ -1,8 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
+import { Alert, Image, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { auth } from '@/lib/firebase';
 import { errorMessage } from '@/lib/format';
 import { Body, Button, ErrorBox, Field, Screen } from '@/ui/components';
@@ -43,22 +42,15 @@ export default function Login() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen>
         <View style={{ alignItems: 'center', marginTop: space(8), marginBottom: space(4) }}>
-          <View
-            style={{
-              width: 96,
-              height: 96,
-              borderRadius: 48,
-              backgroundColor: colors.primary,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: space(2),
-            }}>
-            <Ionicons name="home" size={52} color="#fff" />
-          </View>
+          <Image
+            source={require('../../assets/images/icon.png')}
+            accessibilityIgnoresInvertColors
+            style={{ width: 96, height: 96, borderRadius: 24, marginBottom: space(2) }}
+          />
           <Text
             accessibilityRole="header"
             style={{ fontSize: font.title + 2, fontWeight: '800', color: colors.primary, textAlign: 'center' }}>
-            Champs Élysées
+            Champs Élysées Conecta
           </Text>
           <Body muted style={{ textAlign: 'center' }}>
             Associação de Moradores · Bairro Amizade
