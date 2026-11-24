@@ -39,7 +39,7 @@ App privado da Associação de Moradores do Champs Élysées, no Bairro Amizade.
 **Descrição completa** (até 4000 caracteres):
 
 ```
-O Champs Élysées Conecta é o app oficial da Associação de Moradores do Champs Élysées (Bairro Amizade, Jaraguá do Sul/SC) reúne em um só lugar a comunicação entre a diretoria e os moradores, sem depender de grupos de mensagens onde os avisos importantes se perdem.
+O Champs Élysées Conecta é o app oficial da Associação de Moradores do Champs Élysées (Bairro Amizade, Jaraguá do Sul/SC) e reúne em um só lugar a comunicação entre a diretoria e os moradores, sem depender de grupos de mensagens onde os avisos importantes se perdem.
 
 O acesso é exclusivo para moradores: só entra quem recebe um código de convite da diretoria da associação.
 
