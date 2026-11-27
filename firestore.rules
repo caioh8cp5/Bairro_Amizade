@@ -32,9 +32,10 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
-    // Whitelist: perfis dos moradores aprovados
+    // Whitelist: perfis dos moradores aprovados.
+    // Endereço, e-mail e telefone só são lidos pelo próprio morador e pela diretoria.
     match /residents/{uid} {
-      allow read: if isResident();
+      allow read: if isResident() && (request.auth.uid == uid || isAdmin());
       // o próprio morador só pode trocar nome, endereço, telefone e o token de notificação
       allow update: if isResident() && request.auth.uid == uid
         && onlyChanged(['name', 'unit', 'phone', 'pushToken'])
@@ -48,6 +49,12 @@ service cloud.firestore {
     // Convites: somente a API (Admin SDK) acessa
     match /invites/{code} {
       allow read, write: if false;
+    }
+
+    // Pendências (inadimplência): só a diretoria e o próprio morador veem; só a API grava
+    match /billing/{uid} {
+      allow read: if isResident() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
     }
 
     // Mural de Comunicados — só administradores publicam
@@ -101,29 +108,66 @@ service cloud.firestore {
       allow delete: if isResident() && (resource.data.authorId == request.auth.uid || isAdmin());
     }
 
-    // Fórum de Sugestões e Ideias
+    // Fórum de Sugestões e Ideias: "sugestao" (gostei / não gostei) ou "enquete"
+    // (pergunta com 2 a 10 opções, uma ou várias respostas, voto anônimo).
+    function pollOption(options, i) {
+      return options.size() <= i || str(options[i], 1, 100);
+    }
+    function validPoll(d) {
+      return d.options is list && d.options.size() >= 2 && d.options.size() <= 10
+        && d.multiple is bool
+        && d.optionCounts is list && d.optionCounts.size() == d.options.size() && d.optionCounts.hasOnly([0])
+        && pollOption(d.options, 0) && pollOption(d.options, 1) && pollOption(d.options, 2)
+        && pollOption(d.options, 3) && pollOption(d.options, 4) && pollOption(d.options, 5)
+        && pollOption(d.options, 6) && pollOption(d.options, 7) && pollOption(d.options, 8)
+        && pollOption(d.options, 9);
+    }
+    function isPoll(d) {
+      return d.get('type', 'sugestao') == 'enquete';
+    }
+
     match /suggestions/{id} {
       allow read: if isResident();
       allow create: if isResident() && isAuthor()
-        && request.resource.data.keys().hasOnly(['title', 'description', 'status', 'voteCount', 'downCount', 'authorId', 'authorName', 'createdAt'])
-        && str(request.resource.data.title, 3, 120)
+        && request.resource.data.keys().hasOnly(['type', 'title', 'description', 'status', 'voteCount', 'downCount', 'options', 'multiple', 'optionCounts', 'authorId', 'authorName', 'createdAt'])
+        && str(request.resource.data.title, 3, 200)
         && str(request.resource.data.description, 0, 2000)
         && request.resource.data.status == 'aberta'
         && request.resource.data.voteCount == 0
-        && request.resource.data.get('downCount', 0) == 0;
-      // só a administração muda o status (aberta / em análise / aprovada / recusada)
-      allow update: if isAdmin() && onlyChanged(['status'])
-        && request.resource.data.status in ['aberta', 'em_analise', 'aprovada', 'recusada'];
+        && request.resource.data.get('downCount', 0) == 0
+        && (isPoll(request.resource.data)
+          ? request.resource.data.type == 'enquete' && validPoll(request.resource.data)
+          : request.resource.data.get('type', 'sugestao') == 'sugestao'
+            && !request.resource.data.keys().hasAny(['options', 'multiple', 'optionCounts']));
+      // a administração muda o status; o autor de uma enquete pode encerrá-la ou reabri-la
+      allow update: if onlyChanged(['status']) && (
+        (isAdmin() && (isPoll(resource.data)
+          ? request.resource.data.status in ['aberta', 'encerrada']
+          : request.resource.data.status in ['aberta', 'em_analise', 'aprovada', 'recusada']))
+        || (isResident() && isPoll(resource.data) && resource.data.authorId == request.auth.uid
+          && request.resource.data.status in ['aberta', 'encerrada']));
       allow delete: if isAdmin() || (isResident() && resource.data.authorId == request.auth.uid);
 
-      // Voto unitário: o id do documento é o uid, então cada morador vota uma vez.
-      // value: 1 = gostei, -1 = não gostei (pode trocar de opinião).
+      // Voto unitário: o id do documento é o uid, então cada morador vota uma vez,
+      // e só ele lê o próprio voto (os outros veem apenas os totais).
+      // Sugestão: value 1 = gostei, -1 = não gostei. Enquete: choices = índices das opções.
+      function parent() {
+        return get(/databases/$(database)/documents/suggestions/$(id)).data;
+      }
       match /votes/{uid} {
-        allow read: if isResident();
+        allow read: if isResident() && request.auth.uid == uid;
         allow create, update: if isResident() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['createdAt', 'value'])
-          && request.resource.data.value in [1, -1]
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt == request.time
+          && parent().status in ['aberta', 'em_analise']
+          && (isPoll(parent())
+            ? request.resource.data.keys().hasOnly(['createdAt', 'choices'])
+              && request.resource.data.choices is list
+              && request.resource.data.choices.size() >= 1
+              && request.resource.data.choices.size() <= (parent().multiple ? parent().options.size() : 1)
+              && request.resource.data.choices.hasOnly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+              && request.resource.data.choices.toSet().size() == request.resource.data.choices.size()
+            : request.resource.data.keys().hasOnly(['createdAt', 'value'])
+              && request.resource.data.value in [1, -1]);
         allow delete: if isResident() && request.auth.uid == uid;
       }
     }

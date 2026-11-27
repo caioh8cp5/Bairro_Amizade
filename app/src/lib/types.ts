@@ -10,7 +10,12 @@ export type Resident = {
   phone?: string;
   role: Role;
   active: boolean;
+  /** A presidência: único que promove/remove admins (ver api.ts). */
+  president?: boolean;
 };
+
+/** Pendência com a associação (billing/{uid}); só existe enquanto houver pendência. */
+export type Billing = { id: string; delinquent: boolean };
 
 export type Announcement = {
   id: string;
@@ -54,21 +59,32 @@ export type LostItem = {
   createdAt: Timestamp | null;
 };
 
-export type SuggestionStatus = 'aberta' | 'em_analise' | 'aprovada' | 'recusada';
+export type SuggestionStatus = 'aberta' | 'em_analise' | 'aprovada' | 'recusada' | 'encerrada';
 export const SUGGESTION_STATUS: Record<SuggestionStatus, string> = {
   aberta: 'Aberta para votação',
   em_analise: 'Em análise',
   aprovada: 'Aprovada',
   recusada: 'Recusada',
+  encerrada: 'Encerrada',
 };
+/** Situações que a diretoria escolhe para cada tipo. */
+export const IDEA_STATUSES: SuggestionStatus[] = ['aberta', 'em_analise', 'aprovada', 'recusada'];
+export const POLL_STATUSES: SuggestionStatus[] = ['aberta', 'encerrada'];
+export const POLL_MAX_OPTIONS = 10;
 
 export type Suggestion = {
   id: string;
   title: string;
   description: string;
   status: SuggestionStatus;
+  /** sugestão: gostei/não gostei · enquete: pergunta com opções (voto anônimo) */
+  type?: 'sugestao' | 'enquete';
+  /** sugestão: total de "gostei" · enquete: número de pessoas que votaram */
   voteCount: number;
   downCount?: number;
+  options?: string[];
+  multiple?: boolean;
+  optionCounts?: number[];
   authorId: string;
   authorName: string;
   createdAt: Timestamp | null;

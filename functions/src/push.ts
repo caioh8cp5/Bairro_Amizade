@@ -17,16 +17,32 @@ const DEAD_TOKEN_ERRORS = new Set([
  * removidos do perfil para não tentar de novo.
  * Retorna quantos aparelhos receberam o envio.
  */
-export async function notifyResidents(opts: { title: string; body: string; url: string; exceptUid?: string }) {
+type Message = { title: string; body: string; url: string };
+
+const validToken = (t: unknown): t is string => typeof t === 'string' && t.length >= 20;
+
+export async function notifyResidents(opts: Message & { exceptUid?: string }) {
   const snap = await getFirestore().collection('residents').where('active', '==', true).get();
 
   // token -> perfis que usam esse aparelho (o mesmo celular pode ter sido usado por duas contas)
   const owners = new Map<string, string[]>();
   for (const d of snap.docs) {
     const token = d.get('pushToken');
-    if (d.id === opts.exceptUid || typeof token !== 'string' || token.length < 20) continue;
+    if (d.id === opts.exceptUid || !validToken(token)) continue;
     owners.set(token, [...(owners.get(token) ?? []), d.id]);
   }
+  return send(owners, opts);
+}
+
+/** Envia uma notificação só para um morador (ex.: aviso de pendência, que é particular). */
+export async function notifyResident(uid: string, opts: Message) {
+  const snap = await getFirestore().doc(`residents/${uid}`).get();
+  const token = snap.get('pushToken');
+  if (!snap.exists || snap.get('active') !== true || !validToken(token)) return 0;
+  return send(new Map([[token, [uid]]]), opts);
+}
+
+async function send(owners: Map<string, string[]>, opts: Message) {
   const tokens = [...owners.keys()];
 
   let delivered = 0;

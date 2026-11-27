@@ -9,6 +9,7 @@ import { useLiveQuery } from '@/lib/hooks';
 import type { Announcement } from '@/lib/types';
 import { isNew, markAnnouncementsSeen, useLastSeen } from '@/lib/unread';
 import { Badge, Body, Button, Card, Empty, ErrorBox, Loading, s } from '@/ui/components';
+import { PendingNotice } from '@/ui/pending-notice';
 import { colors, space } from '@/ui/theme';
 
 export default function Avisos() {
@@ -57,6 +58,7 @@ export default function Avisos() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[colors.primary]} />}
         ListHeaderComponent={
           <>
+            <PendingNotice />
             <ErrorBox text={error} />
             <Body muted style={{ marginBottom: space(2) }}>
               Olá, {me.name.split(' ')[0]}! Aqui ficam os avisos oficiais da associação.

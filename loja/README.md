@@ -182,3 +182,22 @@ Não coletamos: localização, contatos, dados financeiros, saúde, mensagens, �
 7. Depois dos 14 dias: **Painel → Solicitar acesso à produção**. Responda sobre o teste: quantos participaram, que feedback deram e o que foi melhorado (use os resultados do SUS).
 
 Se o Console pedir alguma declaração que não está nesta cola (por exemplo, de permissão de fotos), tire um print e confira antes de responder.
+
+---
+
+## Atualização 1.3.0 (enquetes, pendências e presidência)
+
+**Segurança dos dados**: acrescentar um tipo de dado.
+
+| Categoria → tipo | Coleta | Finalidade |
+|---|---|---|
+| Informações financeiras → **Outras informações financeiras** (situação de pendência com a associação, registrada pela diretoria) | Obrigatória | Funcionalidade do app |
+
+A pendência só é vista pelo próprio morador e pela diretoria, e é apagada quando regularizada.
+
+**Notas da versão** (teste fechado):
+```
+<pt-BR>
+Novidades: enquetes nas Ideias (uma ou várias respostas, voto anônimo), botão para mostrar a senha, aviso de pendência com a associação e hierarquia da diretoria com presidência.
+</pt-BR>
+```

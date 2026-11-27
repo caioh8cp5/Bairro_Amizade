@@ -10,6 +10,7 @@ import { auth, db } from '@/lib/firebase';
 import { errorMessage } from '@/lib/format';
 import { pushSupported } from '@/lib/notifications';
 import { Badge, Button, Card, Field, IconText, s, Screen, Title } from '@/ui/components';
+import { PendingNotice } from '@/ui/pending-notice';
 import { colors, space } from '@/ui/theme';
 
 export default function Perfil() {
@@ -56,9 +57,15 @@ export default function Perfil() {
 
   return (
     <Screen>
+      <PendingNotice />
       <Card>
         {me.role === 'admin' && (
-          <Badge label="ADMINISTRAÇÃO" icon="shield-checkmark" color={colors.primary} bg={colors.primaryLight} />
+          <Badge
+            label={me.president ? 'PRESIDÊNCIA' : 'ADMINISTRAÇÃO'}
+            icon={me.president ? 'star' : 'shield-checkmark'}
+            color={colors.primary}
+            bg={colors.primaryLight}
+          />
         )}
         {editing ? (
           <>

@@ -6,6 +6,7 @@ import { db } from '@/lib/firebase';
 import { useLiveQuery } from '@/lib/hooks';
 import { Suggestion, SUGGESTION_STATUS } from '@/lib/types';
 import { Body, Button, Card, Chip, Empty, ErrorBox, Loading, s } from '@/ui/components';
+import { PollBadge } from '@/ui/poll';
 import { VoteButtons } from '@/ui/vote-button';
 import { colors, space } from '@/ui/theme';
 
@@ -26,7 +27,7 @@ export default function Ideias() {
         ListHeaderComponent={
           <>
             <Body muted style={{ marginBottom: space(1.5) }}>
-              Proponha melhorias para o bairro e vote nas ideias dos vizinhos. Cada morador tem um voto por ideia.
+              Proponha melhorias, crie enquetes e vote nas ideias dos vizinhos. Cada morador tem um voto por ideia ou enquete.
             </Body>
             <View style={s.row}>
               <Chip label="Mais votadas" selected={sort === 'voteCount'} onPress={() => setSort('voteCount')} />
@@ -36,17 +37,18 @@ export default function Ideias() {
             {loading && <Loading />}
           </>
         }
-        ListEmptyComponent={loading ? undefined : <Empty icon="bulb-outline"text="Nenhuma sugestão ainda. Seja o primeiro!" />}
+        ListEmptyComponent={loading ? undefined : <Empty icon="bulb-outline" text="Nenhuma sugestão ainda. Seja o primeiro!" />}
         renderItem={({ item }) => (
           <Card
             onPress={() => router.push({ pathname: '/ideia/[id]', params: { id: item.id } })}
             style={{ flexDirection: 'row', gap: space(1.5), alignItems: 'center' }}>
-            <VoteButtons suggestion={item} />
+            {item.type === 'enquete' ? <PollBadge poll={item} /> : <VoteButtons suggestion={item} />}
             <View style={{ flex: 1 }}>
               <Text style={s.cardTitle} numberOfLines={2}>
                 {item.title}
               </Text>
               <Text style={[s.meta, { marginTop: 0, color: item.status === 'aprovada' ? colors.success : colors.muted }]}>
+                {item.type === 'enquete' ? 'Enquete · ' : ''}
                 {SUGGESTION_STATUS[item.status]} · por {item.authorName}
               </Text>
             </View>
@@ -54,7 +56,7 @@ export default function Ideias() {
         )}
       />
       <View style={s.fab}>
-        <Button label="Enviar sugestão" icon="add-circle-outline" onPress={() => router.push('/ideia-nova')} />
+        <Button label="Nova sugestão ou enquete" icon="add-circle-outline" onPress={() => router.push('/ideia-nova')} />
       </View>
     </View>
   );
