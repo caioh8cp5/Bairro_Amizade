@@ -1,6 +1,7 @@
 import { getAuth } from 'firebase-admin/auth';
+import { Timestamp } from 'firebase-admin/firestore';
 import request from 'supertest';
-import { app, normalizeCode, setResidentClaims, TERMS_VERSION } from '../src/api';
+import { app, ensurePresident, normalizeCode, setResidentClaims, TERMS_VERSION } from '../src/api';
 import { createResident, db, idToken, resetEmulators } from './helpers';
 
 beforeEach(resetEmulators);
@@ -233,5 +234,141 @@ describe('DELETE /me (excluir minha conta)', () => {
     await createResident('admin2@teste.com', { role: 'admin' });
     const token = await idToken('admin1@teste.com');
     await request(app).delete('/me').set('Authorization', `Bearer ${token}`).expect(200);
+  });
+});
+
+describe('presidência (hierarquia da diretoria)', () => {
+  let presidente: string;
+  let adminA: string;
+  let adminB: string;
+  let morador: string;
+  let tokenPresidente: string;
+  let tokenA: string;
+
+  beforeEach(async () => {
+    presidente = await createResident('presidente@teste.com', { role: 'admin' });
+    adminA = await createResident('a@teste.com', { role: 'admin' });
+    adminB = await createResident('b@teste.com', { role: 'admin' });
+    morador = await createResident('morador@teste.com');
+    await db().doc(`residents/${presidente}`).update({ president: true });
+    tokenPresidente = await idToken('presidente@teste.com');
+    tokenA = await idToken('a@teste.com');
+  });
+
+  const patch = (token: string, uid: string, data: object) =>
+    request(app).patch(`/residents/${uid}`).set('Authorization', `Bearer ${token}`).send(data);
+  const transfer = (token: string, uid: string) =>
+    request(app).post(`/residents/${uid}/president`).set('Authorization', `Bearer ${token}`);
+
+  it('admin comum cuida dos moradores, mas não mexe em administradores', async () => {
+    await patch(tokenA, morador, { active: false }).expect(200);
+    await patch(tokenA, morador, { role: 'admin' }).expect(403);
+    await patch(tokenA, adminB, { role: 'resident' }).expect(403);
+    await patch(tokenA, adminB, { active: false }).expect(403);
+    const res = await request(app)
+      .post('/invites')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ role: 'admin' })
+      .expect(403);
+    expect(res.body.error).toMatch(/presidência/);
+  });
+
+  it('ninguém altera a presidência', async () => {
+    await patch(tokenA, presidente, { active: false }).expect(403);
+    await patch(tokenA, presidente, { role: 'resident' }).expect(403);
+    expect((await db().doc(`residents/${presidente}`).get()).get('active')).toBe(true);
+  });
+
+  it('a presidência promove, rebaixa e bloqueia administradores e convida admins', async () => {
+    await patch(tokenPresidente, morador, { role: 'admin' }).expect(200);
+    await patch(tokenPresidente, adminA, { role: 'resident' }).expect(200);
+    await patch(tokenPresidente, adminB, { active: false }).expect(200);
+    expect((await db().doc(`residents/${adminA}`).get()).get('role')).toBe('resident');
+    expect((await getAuth().getUser(adminB)).disabled).toBe(true);
+    await request(app)
+      .post('/invites')
+      .set('Authorization', `Bearer ${tokenPresidente}`)
+      .send({ role: 'admin' })
+      .expect(201);
+  });
+
+  it('transfere a presidência para outro morador ativo', async () => {
+    await transfer(tokenA, morador).expect(403);
+    await transfer(tokenPresidente, presidente).expect(400);
+    await transfer(tokenPresidente, 'nao-existe').expect(404);
+    await db().doc(`residents/${adminB}`).update({ active: false });
+    await transfer(tokenPresidente, adminB).expect(400);
+
+    await transfer(tokenPresidente, morador).expect(200);
+    expect((await db().doc(`residents/${morador}`).get()).data()).toMatchObject({ president: true, role: 'admin' });
+    const antigo = (await db().doc(`residents/${presidente}`).get()).data();
+    expect(antigo).toMatchObject({ role: 'admin' });
+    expect(antigo?.president).toBeUndefined();
+  });
+
+  it('a presidência não pode excluir a conta sem antes passar o cargo', async () => {
+    const res = await request(app).delete('/me').set('Authorization', `Bearer ${tokenPresidente}`).expect(409);
+    expect(res.body.error).toMatch(/presidência/);
+  });
+});
+
+describe('ensurePresident (contas anteriores à hierarquia)', () => {
+  it('o administrador ativo mais antigo assume a presidência uma única vez', async () => {
+    const novo = await createResident('novo@teste.com', { role: 'admin' });
+    const antigo = await createResident('antigo@teste.com', { role: 'admin' });
+    const semData = await createResident('semdata@teste.com', { role: 'admin' });
+    await db().doc(`residents/${novo}`).update({ createdAt: Timestamp.fromMillis(2000) });
+    await db().doc(`residents/${antigo}`).update({ createdAt: Timestamp.fromMillis(1000) });
+
+    expect(await ensurePresident()).toBe(antigo);
+    expect((await db().doc(`residents/${antigo}`).get()).get('president')).toBe(true);
+    expect((await db().doc(`residents/${semData}`).get()).get('president')).toBeUndefined();
+    // já existe presidência: não muda mais
+    await db().doc(`residents/${novo}`).update({ createdAt: Timestamp.fromMillis(1) });
+    expect(await ensurePresident()).toBe(antigo);
+  });
+
+  it('sem administradores ativos não há presidência', async () => {
+    await createResident('morador@teste.com');
+    expect(await ensurePresident()).toBeNull();
+  });
+});
+
+describe('pendência (inadimplência)', () => {
+  let adminToken: string;
+  let morador: string;
+
+  beforeEach(async () => {
+    await createResident('admin@teste.com', { role: 'admin' });
+    morador = await createResident('morador@teste.com');
+    adminToken = await idToken('admin@teste.com');
+  });
+
+  const patch = (data: object) =>
+    request(app).patch(`/residents/${morador}`).set('Authorization', `Bearer ${adminToken}`).send(data);
+
+  it('marca e retira a pendência sem mexer no perfil', async () => {
+    await patch({ delinquent: true }).expect(200);
+    expect((await db().doc(`billing/${morador}`).get()).get('delinquent')).toBe(true);
+    expect((await db().doc(`residents/${morador}`).get()).get('delinquent')).toBeUndefined();
+
+    await patch({ delinquent: false }).expect(200);
+    expect((await db().doc(`billing/${morador}`).get()).exists).toBe(false);
+  });
+
+  it('morador comum não marca pendência', async () => {
+    const token = await idToken('morador@teste.com');
+    await request(app)
+      .patch(`/residents/${morador}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ delinquent: true })
+      .expect(403);
+  });
+
+  it('excluir a conta apaga a pendência', async () => {
+    await patch({ delinquent: true }).expect(200);
+    const token = await idToken('morador@teste.com');
+    await request(app).delete('/me').set('Authorization', `Bearer ${token}`).expect(200);
+    expect((await db().doc(`billing/${morador}`).get()).exists).toBe(false);
   });
 });

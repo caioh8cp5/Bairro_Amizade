@@ -17,7 +17,9 @@ export const PRIVACY_SECTIONS: { title: string; body: string }[] = [
     title: 'Quais dados coletamos',
     body:
       '• Cadastro: nome, endereço (rua e número), e-mail e, se você quiser, telefone.\n' +
-      '• Conteúdo que você publica: itens de achados e perdidos (texto e foto), sugestões, votos e confirmações de presença.\n' +
+      '• Conteúdo que você publica: itens de achados e perdidos (texto e foto), sugestões, enquetes, votos e confirmações de presença.\n' +
+      '• Situação com a associação: se houver pendência (inadimplência), a diretoria a registra para que você seja avisado; ' +
+      'o registro é apagado quando a pendência é regularizada.\n' +
       '• Dados técnicos: identificador da conta e, se você permitir, um código do aparelho para receber notificações.\n' +
       '• Relatórios de erro do app (Firebase Crashlytics) e estatística das telas mais usadas (Firebase Analytics), ' +
       'ligados apenas ao identificador interno da conta, sem nome ou e-mail.\n' +
@@ -33,8 +35,9 @@ export const PRIVACY_SECTIONS: { title: string; body: string }[] = [
   {
     title: 'Quem pode ver',
     body:
-      'Somente moradores com acesso ativo veem o conteúdo do app. Seu nome aparece junto ao que você publica; seu endereço e ' +
-      'e-mail aparecem apenas para a diretoria (administradores). Os dados ficam armazenados no Google Firebase, em servidores ' +
+      'Somente moradores com acesso ativo veem o conteúdo do app. Seu nome aparece junto ao que você publica; seu endereço, ' +
+      'e-mail e telefone aparecem apenas para a diretoria (administradores). Os votos em sugestões e enquetes são anônimos: ' +
+      'os moradores veem só os totais. A situação de pendência é vista apenas por você e pela diretoria. Os dados ficam armazenados no Google Firebase, em servidores ' +
       'localizados em São Paulo (Brasil). As notificações são entregues pelo Firebase Cloud Messaging, do Google, que ' +
       'também processa os relatórios de erro e as estatísticas de uso. ' +
       'Não vendemos nem compartilhamos dados com terceiros para publicidade.',

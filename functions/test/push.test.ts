@@ -1,4 +1,4 @@
-import { formatMeetingDate, notifyResidents, short } from '../src/push';
+import { formatMeetingDate, notifyResident, notifyResidents, short } from '../src/push';
 import { db, resetEmulators } from './helpers';
 
 type Multicast = { tokens: string[]; notification: { title: string; body: string }; data: { url: string } };
@@ -100,5 +100,24 @@ describe('formatMeetingDate', () => {
   it('formata no horário de Brasília', () => {
     // 23:30 UTC = 20:30 em Brasília
     expect(formatMeetingDate(new Date('2026-12-10T23:30:00Z'))).toContain('20:30');
+  });
+});
+
+describe('notifyResident (aviso particular)', () => {
+  it('envia só para o aparelho do morador', async () => {
+    await addResident('a', { pushToken: token('A') });
+    await addResident('b', { pushToken: token('B') });
+    expect(await notifyResident('a', { title: 'T', body: 'B', url: '/' })).toBe(1);
+    expect(mockSent).toHaveLength(1);
+    expect(mockSent[0].tokens).toEqual([token('A')]);
+  });
+
+  it('não envia para quem não existe, está bloqueado ou não tem token válido', async () => {
+    await addResident('bloqueado', { active: false, pushToken: token('C') });
+    await addResident('sem-token', { pushToken: null });
+    for (const uid of ['nao-existe', 'bloqueado', 'sem-token']) {
+      expect(await notifyResident(uid, { title: 'T', body: 'B', url: '/' })).toBe(0);
+    }
+    expect(mockSent).toHaveLength(0);
   });
 });

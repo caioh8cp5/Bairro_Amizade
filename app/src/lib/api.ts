@@ -45,6 +45,7 @@ export const api = {
   createInvite: (role: 'resident' | 'admin', note = '') =>
     request<{ code: string }>('POST', '/invites', { role, note }),
   deleteInvite: (code: string) => request<{ ok: true }>('DELETE', `/invites/${code}`),
-  updateResident: (uid: string, change: { active?: boolean; role?: 'resident' | 'admin' }) =>
+  updateResident: (uid: string, change: { active?: boolean; role?: 'resident' | 'admin'; delinquent?: boolean }) =>
     request<{ ok: true }>('PATCH', `/residents/${uid}`, change),
+  transferPresidency: (uid: string) => request<{ ok: true }>('POST', `/residents/${uid}/president`),
 };

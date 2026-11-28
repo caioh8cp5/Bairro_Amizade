@@ -33,6 +33,12 @@ beforeEach(async () => {
     await setDoc(doc(fs, 'residents/morador'), { name: 'Morador', unit: 'Rua 1', role: 'resident', active: true });
     await setDoc(doc(fs, 'residents/admin'), { name: 'Admin', unit: 'Rua 2', role: 'admin', active: true });
     await setDoc(doc(fs, 'residents/bloqueado'), { name: 'Bloq', unit: 'Rua 3', role: 'resident', active: false });
+    await setDoc(doc(fs, 'residents/vizinha'), { name: 'Vizinha', unit: 'Rua 4', role: 'resident', active: true });
+    await setDoc(doc(fs, 'billing/morador'), { delinquent: true });
+    await setDoc(doc(fs, 'suggestions/s1/votes/admin'), { value: 1 });
+    await setDoc(doc(fs, 'suggestions/e1'), { type: 'enquete', title: 'Dia', status: 'aberta', voteCount: 0, authorId: 'morador', options: ['Sáb', 'Dom', 'Feriado'], multiple: false, optionCounts: [0, 0, 0] });
+    await setDoc(doc(fs, 'suggestions/e2'), { type: 'enquete', title: 'Temas', status: 'aberta', voteCount: 0, authorId: 'morador', options: ['A', 'B', 'C'], multiple: true, optionCounts: [0, 0, 0] });
+    await setDoc(doc(fs, 'suggestions/e3'), { type: 'enquete', title: 'Velha', status: 'encerrada', voteCount: 0, authorId: 'morador', options: ['A', 'B'], multiple: false, optionCounts: [0, 0] });
     await setDoc(doc(fs, 'announcements/a1'), { title: 'Aviso', body: 'Texto' });
     await setDoc(doc(fs, 'invites/CE-ABCD-EFGH'), { role: 'resident', used: false });
     await setDoc(doc(fs, 'suggestions/s1'), { title: 'Ideia', status: 'aberta', voteCount: 0, authorId: 'morador' });
@@ -147,5 +153,92 @@ describe('votos nas sugestões', () => {
 
   it('o app não altera o total de votos diretamente', async () => {
     await assertFails(updateDoc(doc(as('morador'), 'suggestions/s1'), { voteCount: 100 }));
+  });
+});
+
+describe('privacidade dos moradores', () => {
+  it('morador lê só o próprio perfil; a diretoria lê todos', async () => {
+    await assertSucceeds(getDoc(doc(as('morador'), 'residents/morador')));
+    await assertFails(getDoc(doc(as('morador'), 'residents/vizinha')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'residents/vizinha')));
+  });
+
+  it('pendência: só o próprio morador e a diretoria veem, e ninguém grava pelo app', async () => {
+    await assertSucceeds(getDoc(doc(as('morador'), 'billing/morador')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'billing/morador')));
+    await assertFails(getDoc(doc(as('vizinha'), 'billing/morador')));
+    await assertFails(setDoc(doc(as('admin'), 'billing/vizinha'), { delinquent: true }));
+    await assertFails(deleteDoc(doc(as('morador'), 'billing/morador')));
+  });
+
+  it('cada morador lê só o próprio voto (voto anônimo)', async () => {
+    await assertFails(getDoc(doc(as('morador'), 'suggestions/s1/votes/admin')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'suggestions/s1/votes/admin')));
+  });
+});
+
+describe('enquetes', () => {
+  const nova = (extra: Record<string, unknown> = {}) => ({
+    type: 'enquete',
+    title: 'Qual o melhor dia para o mutirão?',
+    description: '',
+    status: 'aberta',
+    voteCount: 0,
+    downCount: 0,
+    options: ['Sábado', 'Domingo'],
+    multiple: false,
+    optionCounts: [0, 0],
+    authorId: 'morador',
+    authorName: 'Morador',
+    createdAt: serverTimestamp(),
+    ...extra,
+  });
+  let seq = 0;
+  const criar = (data: Record<string, unknown>) => setDoc(doc(as('morador'), `suggestions/nova${++seq}`), data);
+
+  it('morador cria uma enquete válida', async () => {
+    await assertSucceeds(criar(nova()));
+    await assertSucceeds(criar(nova({ options: Array.from({ length: 10 }, (_, i) => `Opção ${i}`), optionCounts: Array(10).fill(0), multiple: true })));
+  });
+
+  it('recusa enquete com opções de menos, de mais, vazias ou totais adulterados', async () => {
+    await assertFails(criar(nova({ options: ['Só uma'], optionCounts: [0] })));
+    await assertFails(criar(nova({ options: Array.from({ length: 11 }, (_, i) => `${i}`), optionCounts: Array(11).fill(0) })));
+    await assertFails(criar(nova({ options: ['Sábado', ''] })));
+    await assertFails(criar(nova({ optionCounts: [5, 0] })));
+    await assertFails(criar(nova({ multiple: 'sim' })));
+    await assertFails(criar(nova({ type: 'outro' })));
+  });
+
+  it('sugestão comum não pode levar opções de enquete', async () => {
+    await assertFails(criar(nova({ type: 'sugestao' })));
+    const { options: _o, multiple: _m, optionCounts: _c, ...sugestao } = nova({ type: 'sugestao' });
+    await assertSucceeds(criar(sugestao));
+  });
+
+  it('vota em uma opção, ou em várias quando a enquete permite', async () => {
+    const votar = (id: string, choices: unknown) =>
+      setDoc(doc(as('morador'), `suggestions/${id}/votes/morador`), { choices, createdAt: serverTimestamp() });
+    await assertSucceeds(votar('e1', [1]));
+    await assertFails(votar('e1', [0, 1]));
+    await assertSucceeds(votar('e2', [0, 2]));
+    await assertFails(votar('e2', [0, 0]));
+    await assertFails(votar('e2', []));
+    await assertFails(votar('e2', ['a']));
+    await assertFails(votar('e3', [0])); // encerrada
+    await assertFails(
+      setDoc(doc(as('morador'), 'suggestions/e1/votes/morador'), { value: 1, createdAt: serverTimestamp() }),
+    );
+    await assertFails(
+      setDoc(doc(as('morador'), 'suggestions/s1/votes/morador'), { choices: [0], createdAt: serverTimestamp() }),
+    );
+  });
+
+  it('o autor ou a diretoria encerram a enquete; outros não', async () => {
+    await assertFails(updateDoc(doc(as('vizinha'), 'suggestions/e1'), { status: 'encerrada' }));
+    await assertSucceeds(updateDoc(doc(as('morador'), 'suggestions/e1'), { status: 'encerrada' }));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'suggestions/e1'), { status: 'aberta' }));
+    await assertFails(updateDoc(doc(as('admin'), 'suggestions/e1'), { status: 'aprovada' }));
+    await assertFails(updateDoc(doc(as('morador'), 'suggestions/e1'), { optionCounts: [9, 9, 9] }));
   });
 });

@@ -5,7 +5,10 @@ import {
   applyVoteChange,
   keywordsToUpdate,
   notifyAnnouncement,
+  notifyBillingChange,
   notifyMeeting,
+  pollChoices,
+  pollDelta,
   voteDelta,
   voteValue,
 } from '../src/triggers';
@@ -117,5 +120,81 @@ describe('notificações', () => {
   it('reunião sem data nem local', async () => {
     await notifyMeeting('m2', { title: 'Mutirão' });
     expect(spy.mock.calls[0][0].body).toBe('');
+  });
+});
+
+describe('enquetes', () => {
+  it('pollChoices limpa índices inválidos, repetidos e respeita resposta única', () => {
+    expect(pollChoices(snap({ choices: [2, 0, 2, 9, -1, 1.5] }), 3, true)).toEqual([0, 2]);
+    expect(pollChoices(snap({ choices: [2, 0] }), 3, false)).toEqual([0]);
+    expect(pollChoices(snap({ choices: 'x' }), 3, true)).toEqual([]);
+    expect(pollChoices(snap(), 3, true)).toEqual([]);
+    expect(pollChoices(undefined, 3, true)).toEqual([]);
+  });
+
+  it('pollDelta: votar, trocar e retirar', () => {
+    expect(pollDelta([], [1], 3)).toEqual({ counts: [0, 1, 0], voters: 1 });
+    expect(pollDelta([1], [0, 2], 3)).toEqual({ counts: [1, -1, 1], voters: 0 });
+    expect(pollDelta([0, 2], [], 3)).toEqual({ counts: [-1, 0, -1], voters: -1 });
+  });
+
+  const poll = (extra = {}) =>
+    db().doc('suggestions/e1').set({
+      type: 'enquete',
+      options: ['Sábado', 'Domingo', 'Feriado'],
+      multiple: true,
+      optionCounts: [0, 0, 0],
+      voteCount: 0,
+      ...extra,
+    });
+
+  it('applyVoteChange soma os votos por opção e conta os votantes', async () => {
+    await poll();
+    expect(await applyVoteChange('e1', snap(), snap({ choices: [0, 2] }))).toBe(true);
+    await applyVoteChange('e1', snap(), snap({ choices: [2] }));
+    let data = (await db().doc('suggestions/e1').get()).data();
+    expect(data).toMatchObject({ optionCounts: [1, 0, 2], voteCount: 2 });
+
+    // o primeiro morador muda de ideia e depois retira o voto
+    await applyVoteChange('e1', snap({ choices: [0, 2] }), snap({ choices: [1] }));
+    await applyVoteChange('e1', snap({ choices: [1] }), snap());
+    data = (await db().doc('suggestions/e1').get()).data();
+    expect(data).toMatchObject({ optionCounts: [0, 0, 1], voteCount: 1 });
+  });
+
+  it('enquete de resposta única só conta a primeira opção', async () => {
+    await poll({ multiple: false });
+    await applyVoteChange('e1', snap(), snap({ choices: [1, 2] }));
+    expect((await db().doc('suggestions/e1').get()).get('optionCounts')).toEqual([0, 1, 0]);
+  });
+
+  it('não grava quando nada mudou e não quebra se a enquete sumiu ou está incompleta', async () => {
+    await poll();
+    expect(await applyVoteChange('e1', snap({ choices: [1] }), snap({ choices: [1] }))).toBe(false);
+    await db().doc('suggestions/e2').set({ type: 'enquete' });
+    expect(await applyVoteChange('e2', snap(), snap({ choices: [0] }))).toBe(false);
+    await db().doc('suggestions/e3').set({ type: 'enquete', options: ['a', 'b'] });
+    expect(await applyVoteChange('e3', snap(), snap({ choices: [1] }))).toBe(true);
+    expect((await db().doc('suggestions/e3').get()).get('optionCounts')).toEqual([0, 1]);
+  });
+});
+
+describe('pendência (inadimplência)', () => {
+  let spy: jest.SpyInstance;
+  beforeEach(() => {
+    spy = jest.spyOn(push, 'notifyResident').mockResolvedValue(1);
+  });
+  afterEach(() => spy.mockRestore());
+
+  it('avisa só o próprio morador ao marcar e ao regularizar', async () => {
+    await notifyBillingChange('m1', false, true);
+    expect(spy).toHaveBeenLastCalledWith('m1', expect.objectContaining({ title: 'Aviso da associação' }));
+    await notifyBillingChange('m1', true, false);
+    expect(spy).toHaveBeenLastCalledWith('m1', expect.objectContaining({ title: 'Pendência regularizada' }));
+  });
+
+  it('não avisa quando nada mudou', async () => {
+    expect(await notifyBillingChange('m1', true, true)).toBe(0);
+    expect(spy).not.toHaveBeenCalled();
   });
 });

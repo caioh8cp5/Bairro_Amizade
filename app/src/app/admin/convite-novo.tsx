@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { api } from '@/lib/api';
+import { useResident } from '@/lib/auth';
 import { errorMessage } from '@/lib/format';
 import { shareInvite } from '@/lib/share';
 import { Body, Button, Card, Chip, ErrorBox, Field, s, Screen } from '@/ui/components';
@@ -11,6 +12,8 @@ import { colors, space } from '@/ui/theme';
 
 /** Gera um código de convite. Nome e endereço quem preenche é o morador. */
 export default function NovoConvite() {
+  // Só a presidência convida administradores (a API também confere)
+  const me = useResident();
   const [role, setRole] = useState<'resident' | 'admin'>('resident');
   const [note, setNote] = useState('');
   const [code, setCode] = useState<string | null>(null);
@@ -72,16 +75,20 @@ export default function NovoConvite() {
   return (
     <Screen>
       <ErrorBox text={error} />
-      <Text style={s.label}>Tipo de acesso</Text>
-      <View style={[s.row, { marginBottom: space(2) }]}>
-        <Chip label="Morador" icon="person-outline" selected={role === 'resident'} onPress={() => setRole('resident')} />
-        <Chip
-          label="Administrador"
-          icon="shield-checkmark-outline"
-          selected={role === 'admin'}
-          onPress={() => setRole('admin')}
-        />
-      </View>
+      {me.president && (
+        <>
+          <Text style={s.label}>Tipo de acesso</Text>
+          <View style={[s.row, { marginBottom: space(2) }]}>
+            <Chip label="Morador" icon="person-outline" selected={role === 'resident'} onPress={() => setRole('resident')} />
+            <Chip
+              label="Administrador"
+              icon="shield-checkmark-outline"
+              selected={role === 'admin'}
+              onPress={() => setRole('admin')}
+            />
+          </View>
+        </>
+      )}
       <Field
         label="Observação (opcional)"
         placeholder="Só para você lembrar. Ex.: vizinho da casa 12"

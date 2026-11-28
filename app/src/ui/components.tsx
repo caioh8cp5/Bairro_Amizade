@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ActivityIndicator,
@@ -98,16 +98,36 @@ export function Button({
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+/** Campo de texto com rótulo. Campos de senha ganham o "olhinho" para mostrar/ocultar. */
+export function Field({ label, secureTextEntry, ...props }: TextInputProps & { label: string }) {
+  const [visible, setVisible] = useState(false);
   return (
     <View style={{ marginBottom: space(2) }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={colors.muted}
-        {...props}
-        style={[s.input, props.multiline && { minHeight: 120, textAlignVertical: 'top' }, props.style]}
-      />
+      <View style={{ justifyContent: 'center' }}>
+        <TextInput
+          accessibilityLabel={label}
+          placeholderTextColor={colors.muted}
+          {...props}
+          secureTextEntry={secureTextEntry && !visible}
+          style={[
+            s.input,
+            props.multiline && { minHeight: 120, textAlignVertical: 'top' },
+            secureTextEntry && { paddingRight: 56 },
+            props.style,
+          ]}
+        />
+        {secureTextEntry && (
+          <Pressable
+            onPress={() => setVisible((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={visible ? 'Ocultar senha' : 'Mostrar senha'}
+            hitSlop={8}
+            style={{ position: 'absolute', right: 0, width: 56, height: '100%', alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={26} color={colors.muted} />
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 }

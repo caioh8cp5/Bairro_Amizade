@@ -7,8 +7,13 @@
  *   GET    /invites             -> (admin) lista convites
  *   POST   /invites             -> (admin) gera convite para um morador
  *   DELETE /invites/:code       -> (admin) cancela convite não usado
- *   PATCH  /residents/:uid      -> (admin) ativa/bloqueia morador ou muda papel
+ *   PATCH  /residents/:uid      -> (admin) ativa/bloqueia, marca pendência (inadimplência) ou muda papel
+ *   POST   /residents/:uid/president -> (presidente) transfere a presidência
  *   DELETE /me                  -> morador exclui a própria conta e seus dados (LGPD / Google Play)
+ *
+ * Hierarquia: a presidência é um administrador com "president: true". Só ela
+ * promove/remove administradores, bloqueia outro admin e gera convites de admin;
+ * ninguém altera a presidência, que só muda por transferência.
  */
 import express, { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
@@ -21,6 +26,8 @@ const db = () => getFirestore();
 type Role = 'resident' | 'admin';
 interface AuthedRequest extends Request {
   uid?: string;
+  /** Preenchido nas rotas de administração: se quem chamou é a presidência. */
+  president?: boolean;
 }
 
 class HttpError extends Error {
@@ -64,6 +71,7 @@ const authenticate =
         if (!snap.exists || snap.get('active') !== true || snap.get('role') !== 'admin') {
           throw new HttpError(403, 'Acesso restrito à administração.');
         }
+        req.president = (await ensurePresident()) === decoded.uid;
       }
       req.uid = decoded.uid;
       next();
@@ -71,6 +79,22 @@ const authenticate =
       next(e instanceof HttpError ? e : new HttpError(401, 'Sessão inválida.'));
     }
   };
+/**
+ * Devolve o uid da presidência. Se ainda não existe (contas anteriores à
+ * hierarquia), o administrador ativo mais antigo assume, uma única vez.
+ */
+export async function ensurePresident(): Promise<string | null> {
+  const current = await db().collection('residents').where('president', '==', true).limit(1).get();
+  if (!current.empty) return current.docs[0].id;
+
+  const admins = await db().collection('residents').where('role', '==', 'admin').where('active', '==', true).get();
+  if (admins.empty) return null;
+  const millis = (d: (typeof admins.docs)[number]) => d.get('createdAt')?.toMillis?.() ?? Number.MAX_SAFE_INTEGER;
+  const oldest = [...admins.docs].sort((a, b) => millis(a) - millis(b))[0];
+  await oldest.ref.update({ president: true });
+  return oldest.id;
+}
+
 const requireUser = authenticate(false);
 const requireAdmin = authenticate(true);
 
@@ -181,6 +205,9 @@ app.post(
     // Observação opcional só para a diretoria lembrar para quem enviou (ex.: "vizinho da casa 12")
     const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 80) : '';
     const role: Role = req.body?.role === 'admin' ? 'admin' : 'resident';
+    if (role === 'admin' && !req.president) {
+      throw new HttpError(403, 'Só a presidência pode convidar administradores.');
+    }
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = newInviteCode();
@@ -224,12 +251,42 @@ app.patch(
     const uid = String(req.params.uid);
     if (uid === req.uid) throw new HttpError(400, 'Você não pode alterar o próprio acesso.');
     const ref = db().doc(`residents/${uid}`);
-    if (!(await ref.get()).exists) throw new HttpError(404, 'Morador não encontrado.');
+    const target = await ref.get();
+    if (!target.exists) throw new HttpError(404, 'Morador não encontrado.');
 
     const update: Record<string, unknown> = {};
     if (typeof req.body?.active === 'boolean') update.active = req.body.active;
     if (req.body?.role === 'admin' || req.body?.role === 'resident') update.role = req.body.role;
-    if (Object.keys(update).length === 0) throw new HttpError(400, 'Nada para alterar.');
+    const delinquent = typeof req.body?.delinquent === 'boolean' ? (req.body.delinquent as boolean) : undefined;
+    if (Object.keys(update).length === 0 && delinquent === undefined) throw new HttpError(400, 'Nada para alterar.');
+
+    if (Object.keys(update).length > 0) {
+      if (target.get('president') === true) {
+        throw new HttpError(403, 'A presidência não pode ser alterada; ela só muda por transferência.');
+      }
+      if ('role' in update && !req.president) {
+        throw new HttpError(403, 'Só a presidência pode promover ou remover administradores.');
+      }
+      if ('active' in update && target.get('role') === 'admin' && !req.president) {
+        throw new HttpError(403, 'Só a presidência pode bloquear ou reativar um administrador.');
+      }
+    }
+
+    // Pendência (inadimplência): fica numa coleção separada que só a diretoria e o
+    // próprio morador leem. Ao regularizar, o registro é apagado (minimização de dados).
+    if (delinquent === true) {
+      await db().doc(`billing/${uid}`).set({
+        delinquent: true,
+        since: FieldValue.serverTimestamp(),
+        updatedBy: req.uid,
+      });
+    } else if (delinquent === false) {
+      await db().doc(`billing/${uid}`).delete();
+    }
+    if (Object.keys(update).length === 0) {
+      res.json({ ok: true });
+      return;
+    }
 
     await ref.update(update);
     if (update.active === false) {
@@ -239,6 +296,27 @@ app.patch(
     } else if (update.active === true) {
       await getAuth().updateUser(uid, { disabled: false });
     }
+    res.json({ ok: true });
+  }),
+);
+
+/** A presidência passa o cargo para outro morador ativo, que vira administrador. */
+app.post(
+  '/residents/:uid/president',
+  requireAdmin,
+  wrap(async (req, res) => {
+    if (!req.president) throw new HttpError(403, 'Só a presidência pode transferir o cargo.');
+    const uid = String(req.params.uid);
+    if (uid === req.uid) throw new HttpError(400, 'Você já é a presidência.');
+    const ref = db().doc(`residents/${uid}`);
+    const target = await ref.get();
+    if (!target.exists) throw new HttpError(404, 'Morador não encontrado.');
+    if (target.get('active') !== true) throw new HttpError(400, 'Reative o morador antes de passar a presidência.');
+
+    const batch = db().batch();
+    batch.update(ref, { president: true, role: 'admin' });
+    batch.update(db().doc(`residents/${req.uid}`), { president: FieldValue.delete() });
+    await batch.commit();
     res.json({ ok: true });
   }),
 );
@@ -268,6 +346,9 @@ app.delete(
     const meRef = db().doc(`residents/${uid}`);
     const me = await meRef.get();
 
+    if (me.get('president') === true) {
+      throw new HttpError(409, 'Você é a presidência. Transfira o cargo para outro morador antes de excluir a conta.');
+    }
     if (me.exists && me.get('role') === 'admin' && me.get('active') === true) {
       const admins = await db()
         .collection('residents')
@@ -292,6 +373,7 @@ app.delete(
     meetings.docs.forEach((d) => writer.delete(d.ref.collection('rsvps').doc(uid)));
     mine.docs.forEach((d) => writer.update(d.ref, { authorName: 'Ex-morador', authorId: '' }));
     anns.docs.forEach((d) => writer.update(d.ref, { authorName: 'Diretoria', authorId: '' }));
+    writer.delete(db().doc(`billing/${uid}`));
     if (me.exists) writer.delete(meRef);
     await writer.close();
 

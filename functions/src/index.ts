@@ -9,7 +9,14 @@ import { setGlobalOptions } from 'firebase-functions/v2';
 import { onRequest } from 'firebase-functions/v2/https';
 import { onDocumentCreated, onDocumentDeleted, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { app, setResidentClaims } from './api';
-import { applyRsvpChange, applyVoteChange, keywordsToUpdate, notifyAnnouncement, notifyMeeting } from './triggers';
+import {
+  applyRsvpChange,
+  applyVoteChange,
+  keywordsToUpdate,
+  notifyAnnouncement,
+  notifyBillingChange,
+  notifyMeeting,
+} from './triggers';
 
 initializeApp();
 // São Paulo: menor latência para Jaraguá do Sul (RNF02)
@@ -45,6 +52,15 @@ export const onMeetingCreated = onDocumentCreated('meetings/{id}', async (e) => 
   const d = e.data?.data();
   if (d) await notifyMeeting(e.params.id, d);
 });
+
+/** Aviso particular ao morador quando a diretoria marca ou retira uma pendência. */
+export const onBillingWritten = onDocumentWritten('billing/{uid}', (e) =>
+  notifyBillingChange(
+    e.params.uid,
+    e.data?.before?.get('delinquent') === true,
+    e.data?.after?.get('delinquent') === true,
+  ),
+);
 
 /** Indexação para a busca do mural de Achados e Perdidos (seção 3.2 do TCC). */
 export const indexLostFound = onDocumentWritten('lostFound/{id}', async (e) => {
