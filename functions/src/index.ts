@@ -19,8 +19,9 @@ import {
 } from './triggers';
 
 initializeApp();
-// São Paulo: menor latência para Jaraguá do Sul (RNF02)
-setGlobalOptions({ region: 'southamerica-east1', maxInstances: 5 });
+// São Paulo: menor latência para Jaraguá do Sul (RNF02). O projeto de demonstração
+// usa outra região, definida em functions/.env.<id-do-projeto> (APP_REGION).
+setGlobalOptions({ region: process.env.APP_REGION || 'southamerica-east1', maxInstances: 5 });
 
 const db = () => getFirestore();
 

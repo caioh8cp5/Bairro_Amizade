@@ -20,6 +20,7 @@ import cors from 'cors';
 import { randomInt } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { isDemo } from './demo';
 
 const db = () => getFirestore();
 
@@ -346,6 +347,11 @@ app.delete(
     const meRef = db().doc(`residents/${uid}`);
     const me = await meRef.get();
 
+    // Na demonstração as contas prontas são usadas por várias pessoas; excluir uma
+    // tiraria o acesso dos próximos visitantes.
+    if (isDemo()) {
+      throw new HttpError(403, 'Na versão de demonstração a exclusão de conta está desativada.');
+    }
     if (me.get('president') === true) {
       throw new HttpError(409, 'Você é a presidência. Transfira o cargo para outro morador antes de excluir a conta.');
     }

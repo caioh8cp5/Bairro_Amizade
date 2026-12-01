@@ -7,6 +7,10 @@ import { errorMessage } from '@/lib/format';
 import { Body, Button, ErrorBox, Field, Screen } from '@/ui/components';
 import { colors, font, space } from '@/ui/theme';
 
+// Só a versão de demonstração (banca / Demo Day) define esta variável: ela usa um
+// projeto Firebase separado, só com dados fictícios.
+const isDemo = process.env.EXPO_PUBLIC_DEMO === 'true';
+
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -56,6 +60,23 @@ export default function Login() {
             Associação de Moradores · Bairro Amizade
           </Body>
         </View>
+
+        {isDemo && (
+          <View
+            style={{
+              backgroundColor: colors.primary,
+              borderRadius: 16,
+              padding: space(2),
+              marginBottom: space(3),
+            }}>
+            <Text style={{ color: '#fff', fontSize: font.body, fontWeight: '800', marginBottom: space(0.5) }}>
+              Versão de demonstração
+            </Text>
+            <Text style={{ color: '#fff', fontSize: font.small }}>
+              Todos os dados são fictícios. Use uma das contas de teste para entrar.
+            </Text>
+          </View>
+        )}
 
         <ErrorBox text={error} />
         <Field
